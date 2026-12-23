@@ -1,0 +1,466 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ambulance Rush - India Edition</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            position: relative;
+            background-color: #222;
+            overflow: hidden;
+            border-left: 2px solid #fff;
+            border-right: 2px solid #fff;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* HUD & Screens common styles */
+        .ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 20px;
+            text-align: center;
+            z-index: 10;
+        }
+
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            color: #ff4757;
+            text-shadow: 2px 2px #000;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+        }
+
+        
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            max-width: 300px;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: white;
+            background-color: #ff4757;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #ff6b81;
+        }
+
+        /* Top HUD */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 18px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 12px;
+            border-radius: 17px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .hud-item span {
+            color: #ffcccc;
+        }
+
+        /* Controls Overlay */
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 12px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 5;
+        }
+
+        .control-btn {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            color: white;
+            width: 65px;
+            height: 65px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-family: monospace;
+            pointer-events: auto;
+        }
+
+        .control-btn.active, .control-btn:active {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        #siren-btn {
+            background: rgba(255, 0, 0, 0.3);
+            border-color: #ff3838;
+        }
+
+        #siren-btn.active {
+            background: rgba(255, 0, 0, 0.7);
+            animation: pulse 1s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.05); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas" width="450" height="800"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hidden">
+        <div class="hud-item"><span id="level-name">Level</span></div>
+        <div class="hud-item">TIME: <span id="hud-time">00</span>s</div>
+    </div>
+
+    <!-- Controls UI -->
+    <div id="controls" class="hidden">
+        <div class="control-btn" id="left-btn" ontouchstart="setKey('ArrowLeft', true)" ontouchend="setKey('ArrowLeft', false)">←</div>
+        <div class="control-btn" id="siren-btn" ontouchstart="toggleSiren()" ontouchend="event.preventDefault()">🚨</div>
+        <div class="control-btn" id="right-btn" ontouchstart="setKey('ArrowRight', true)" ontouchend="setKey('ArrowRight', false)">→</div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="ui">
+        <h1>Ambulance Rush</h1>
+        <p>भारत की सड़कों पर एम्बुलेंस चलाकर मरीज़ों को सही समय पर अस्पताल पहुंचाएं।</p>
+        <button id="start-btn" onclick="startGame()">Start Driving</button>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-screen" class="ui hidden">
+        <h2>GAME PAUSED</h2>
+        <button id="resume-btn" onclick="resumeGame()">Resume</button>
+    </div>
+
+    <!-- Summary Screen -->
+    <div id="summary-screen" class="ui hidden">
+        <h2 id="status-title">HOSPITAL REACHED!</h2>
+        <p>Distance Bonus: <span id="stat-bonus">0</span></p>
+        <p><span id="stat-time">Time: 45s</span></p>
+        <button id="next-level-btn" onclick="nextLevel()">PROCEED</button>
+        <button id="restart-btn" onclick="startGame()" style="margin-top: 10px; background: transparent; border: 1px solid white;">RESTART</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const states = [
+    { name: 'Tamil Nadu (Chennai)', goal: 1200, speedMult: 1.2 },
+    { name: 'Maharashtra (Mumbai)', goal: 1200, speedMult: 1.5 },
+    { name: 'Delhi NCR', goal: 80, speedMult: 1.2 },
+    { name: 'Madhya Pradesh (Indore)', goal: 80, speedMult: 1.4 },
+    { name: 'Odisha (Bhubaneswar)', goal: 65, speedMult: 1.3 },
+    { name: 'West Bengal (Kolkata)', goal: 95, speedMult: 1.4 },
+    { name: 'Karnataka (Bengaluru)', goal: 110, speedMult: 1.6 },
+    { name: 'Gujarat (Ahmedabad)', goal: 85, speedMult: 1.3 },
+    { name: 'Telangana (Hyderabad)', goal: 75, speedMult: 1.5 },
+    { name: 'Rajasthan (Jaipur)', goal: 70, speedMult: 1.2 },
+    { name: 'Uttar Pradesh (Lucknow)', goal: 90, speedMult: 1.4 },
+    { name: 'Punjab (Amritsar)', goal: 60, speedMult: 1.3 },
+    { name: 'Kerala (Kochi)', goal: 80, speedMult: 1.2 },
+    { name: 'Assam (Guwahati)', goal: 65, speedMult: 1.3 },
+    { name: 'Goa', goal: 50, speedMult: 1.1 }
+];
+
+const trafficTypes = [
+    { w: 35, h: 70, color: '#f39c12' },
+    { w: 40, h: 80, color: '#1e88e5' },
+    { w: 40, h: 90, color: '#43a047' },
+    { w: 30, h: 50, color: '#ffd835' },
+    { w: 45, h: 95, color: '#e53935' }
+];
+
+const STATE_START = 0;
+const STATE_PLAYING = 1;
+const STATE_PAUSED = 2;
+const STATE_SUMMARY = 3;
+
+let gameState = STATE_START;
+let currentLevel = 0;
+let score = 0;
+let levelTimer = 0;
+let lastTime = 0;
+let sirenOn = false;
+
+const player = {
+    x: 0,
+    y: canvas.height - 120,
+    w: 50,
+    h: 90,
+    lane: 1 // 0, 1, 2
+};
+
+let traffic = [];
+const keys = {};
+
+window.addEventListener('keydown', (e) => keys[e.key] = true);
+window.addEventListener('keyup', (e) => keys[e.key] = false);
+
+function setKey(code, val) {
+    keys[code] = val;
+    if (val && code === 'ArrowDown') {
+        togglePause();
+    }
+}
+
+function toggleSiren() {
+    sirenOn = !sirenOn;
+    document.getElementById('siren-btn').classList.toggle('active', sirenOn);
+}
+
+function togglePause() {
+    if (gameState === STATE_PLAYING) {
+        gameState = STATE_PAUSED;
+        document.getElementById('pause-screen').classList.remove('hidden');
+    }
+}
+
+function resumeGame() {
+    gameState = STATE_PLAYING;
+    document.getElementById('pause-screen').classList.add('hidden');
+}
+
+function startGame() {
+    gameState = STATE_PLAYING;
+    score = 0;
+    traffic = [];
+    levelTimer = 0;
+    
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('pause-screen').classList.add('hidden');
+    document.getElementById('summary-screen').classList.add('hidden');
+    
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('controls').classList.remove('hidden');
+    
+    requestAnimationFrame(loop);
+}
+
+function update(dt) {
+    if (gameState !== STATE_PLAYING) return;
+
+    levelTimer += dt;
+    document.getElementById('hud-time').innerText = Math.floor(levelTimer);
+    document.getElementById('level-name').innerText = states[currentLevel].name;
+
+    const laneWidth = canvas.width / 3;
+
+    if (keys['ArrowLeft'] && player.lane > 0) {
+        player.lane--;
+        keys['ArrowLeft'] = false;
+    }
+    if (keys['ArrowRight'] && player.lane < 2) {
+        player.lane++;
+        keys['ArrowRight'] = false;
+    }
+
+    const targetX = player.lane * laneWidth + laneWidth / 2;
+    player.x += (targetX - player.x) * 0.2;
+
+    if (Math.random() < 0.05) {
+        const typeObj = trafficTypes[Math.floor(Math.random() * trafficTypes.length)];
+        const lane = Math.floor(Math.random() * 3);
+        traffic.push({
+            x: lane * laneWidth + laneWidth / 2,
+            y: -150,
+            ...typeObj,
+            speed: (Math.random() * 3 + 2) * states[currentLevel].speedMult
+        });
+    }
+
+    for (let i = traffic.length - 1; i >= 0; i--) {
+        const constTraffic = traffic[i];
+        constTraffic.y += constTraffic.speed;
+
+        if (sirenOn) {
+            if (Math.abs(constTraffic.x - player.x) < 40 && constTraffic.y < player.y + 150) {
+                constTraffic.x += (constTraffic.x > player.x) ? 3 : -3;
+            }
+        }
+
+        if (
+            player.x < constTraffic.x + constTraffic.w/2 &&
+            player.x + player.w > constTraffic.x - constTraffic.w/2 &&
+            player.y < constTraffic.y + constTraffic.h &&
+            player.y + player.h > constTraffic.y
+        ) {
+            endLevel(false);
+            return;
+        }
+
+        if (constTraffic.y > canvas.height + 100) {
+            traffic.splice(i, 1);
+            score += 10;
+        }
+    }
+
+    if (score >= (currentLevel + 1) * 500) {
+        endLevel(true);
+    }
+}
+
+function endGame(timeSpan) {
+    if (!lastTime) lastTime = timeSpan;
+    const dt = (timeSpan - lastTime) / 1000;
+    lastTime = timeSpan;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(endGame);
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (gameState === STATE_START || gameState === STATE_PAUSED || gameState === STATE_SUMMARY) {
+        return;
+    }
+
+    // Road
+    ctx.fillStyle = '#333';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Lanes
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([20, 20]);
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 3, 0);
+    ctx.lineTo(canvas.width / 3, canvas.height);
+    ctx.moveTo((canvas.width / 3) * 2, 0);
+    ctx.lineTo((canvas.width / 3) * 2, canvas.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Traffic
+    traffic.forEach(t => {
+        ctx.fillStyle = t.color;
+        ctx.fillRect(t.x - t.w / 2, t.y, t.w, t.h);
+        
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(t.x - t.w / 4, t.y + 10, 5, 5);
+        ctx.fillRect(t.x + t.w / 4, t.y + 10, 5, 5);
+    });
+
+    // Ambulance
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-player.w / 2, -player.h / 2, player.w, player.h);
+
+    ctx.fillStyle = '#d32f2f';
+    ctx.fillRect(-5, -15, 10, 30);
+    ctx.fillRect(-15, -5, 30, 10);
+
+    if (sirenOn) {
+        ctx.fillStyle = (Math.floor(Date.now() / 150) % 2 === 0) ? '#ff0000' : '#0000ff';
+        ctx.fillRect(-10, -player.h / 2, 20, 10);
+    }
+
+    ctx.restore();
+}
+
+function endLevel(won) {
+    gameState = STATE_SUMMARY;
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('controls').classList.add('hidden');
+    
+    document.getElementById('summary-screen').classList.remove('hidden');
+    document.getElementById('status-title').innerText = won ? "HOSPITAL REACHED!" : "CRASHED INTO TRAFFIC!";
+    
+    const timeBonus = won ? Math.ceil(levelTimer) * 10 : 0;
+    document.getElementById('stat-bonus').innerText = timeBonus;
+    document.getElementById('stat-time').innerText = `Time: ${Math.floor(levelTimer)}s`;
+
+    const nextBtn = document.getElementById('next-level-btn');
+    if (won && currentLevel < states.length - 1) {
+        nextBtn.style.display = 'block';
+        nextBtn.innerText = `NEXT: ${states[currentLevel + 1].name.split(' ')[0]}`;
+    } else {
+        nextBtn.style.display = 'none';
+    }
+}
+
+function nextLevel() {
+    if (currentLevel < states.length - 1) {
+        currentLevel++;
+        startGame();
+    }
+}
+
+requestAnimationFrame(endGame);
+</script>
+</body>
+</html>
+
